@@ -1,0 +1,111 @@
+# =============================================================================
+# Spécification d'état attendu — déploiement type "système ATC"
+# =============================================================================
+# Référentiel de vérification versionné (approche Config as Code) : ce fichier
+# décrit l'état que l'environnement déployé DOIT présenter pour être accepté.
+#
+# NOTE : les hôtes ci-dessous (10.1.20.x) sont des adresses d'exemple d'un
+# environnement de validation privé. netvalidate ne teste QUE les cibles
+# déclarées ici — jamais de tiers. Pour une démo immédiatement exécutable
+# sans infrastructure, utiliser `python run_demo.py`.
+# =============================================================================
+
+metadata:
+  name: "Déploiement TopSky ATC — salle de contrôle IFR"
+  environment: "PRE-PRODUCTION"
+  version: "2.4.1"
+
+defaults:
+  timeout_s: 3.0
+
+checks:
+  # ---- Chaîne radar (fonctions vitales : criticité BLOCKING) ----------------
+  - id: RAD-CONN-001
+    type: connectivity
+    criticality: BLOCKING
+    description: "Le serveur de traitement des pistes radar (RDPS) est joignable"
+    params:
+      host: 10.1.20.11
+      port: 8600
+
+  - id: RAD-LAT-001
+    type: latency
+    criticality: BLOCKING
+    description: "Latence vers le flux radar sous le SLA temps réel"
+    params:
+      host: 10.1.20.11
+      port: 8600
+      threshold_ms: 50
+      samples: 10
+
+  - id: FDP-CONN-001
+    type: connectivity
+    criticality: BLOCKING
+    description: "Le serveur de plans de vol (FDPS) est joignable"
+    params:
+      host: 10.1.20.12
+      port: 8700
+
+  # ---- Durcissement réseau ---------------------------------------------------
+  - id: NET-SEC-001
+    type: port
+    criticality: BLOCKING
+    description: "Le port Telnet NE DOIT PAS être exposé sur le serveur radar"
+    params:
+      host: 10.1.20.11
+      port: 23
+      expected: closed
+
+  - id: NET-SEC-002
+    type: port
+    criticality: MAJOR
+    description: "Le port de management HTTP NE DOIT PAS être exposé"
+    params:
+      host: 10.1.20.11
+      port: 8080
+      expected: closed
+
+  # ---- Configuration réseau des positions de contrôle ------------------------
+  - id: NET-CFG-001
+    type: config
+    criticality: MAJOR
+    description: "MTU conforme sur l'interface opérationnelle"
+    params:
+      file: /etc/topsky/network.conf
+      key: MTU
+      expected: "1500"
+
+  - id: NET-CFG-002
+    type: config
+    criticality: MAJOR
+    description: "VLAN opérationnel correct pour la position de contrôle"
+    params:
+      file: /etc/topsky/network.conf
+      key: VLAN_ID
+      expected: "120"
+
+  # ---- Services applicatifs ---------------------------------------------------
+  - id: SVC-HMI-001
+    type: service_health
+    criticality: MAJOR
+    description: "Le service de supervision IHM répond et se déclare opérationnel"
+    params:
+      url: http://10.1.20.13:9000/health
+      expected_status: 200
+      contains: '"status": "ok"'
+
+  - id: SVC-PROC-001
+    type: process
+    criticality: MAJOR
+    description: "Le processus d'enregistrement légal (recorder) tourne"
+    params:
+      name: legal_recorder
+
+  # ---- Confort / recommandations ----------------------------------------------
+  - id: NTP-CONN-001
+    type: connectivity
+    criticality: MINOR
+    description: "Le serveur de temps (NTP de site) est joignable"
+    params:
+      host: 10.1.20.2
+      port: 123
